@@ -22,7 +22,7 @@ const hmac = (cfg, s) => crypto.createHmac('sha256', cfg.secret).update(s).diges
 /* ---------------- коды подтверждения (смена номера, активация на кассе) ---------------- */
 
 /** Отправляет 4-значный код на телефон для операции purpose над subject. Лимиты общие со входом: раз в минуту, 5 в час на номер. */
-export async function startVerification(db, cfg, sms, { purpose, subject, phone, text }) {
+export async function startVerification(db, cfg, sms, { purpose, subject, phone, text, ip }) {
   const now = Date.now();
   const prev = one(db, 'SELECT * FROM verifications WHERE purpose=? AND subject=?', purpose, subject);
   if (prev && prev.phone === phone && now - prev.sent_at < cfg.otpResendSec * 1000) throw new HttpError(429, 'resend_too_soon', 'Повторный код можно запросить позже');
@@ -36,7 +36,7 @@ export async function startVerification(db, cfg, sms, { purpose, subject, phone,
     purpose, subject, phone, hmac(cfg, `${purpose}:${subject}:${phone}:${code}`), now + cfg.otpTtlSec * 1000, now);
     run(db, 'INSERT INTO otp_log(phone,ts) VALUES(?,?)', phone, now);
   });
-  try { await sms.send(phone, text(code)); }
+  try { await sms.send(phone, text(code), { ip }); }
   catch { run(db, 'DELETE FROM verifications WHERE purpose=? AND subject=?', purpose, subject); throw new HttpError(502, 'sms_failed', 'Не удалось отправить СМС'); }
 }
 
@@ -145,7 +145,7 @@ export function cardByPhone(db, cfg, rawPhone) {
 }
 
 /** Активация пластика на кассе, шаг 1: проверяем карту, отправляем код на телефон покупателя. */
-export async function activateStart(db, cfg, sms, number, rawPhone) {
+export async function activateStart(db, cfg, sms, number, rawPhone, ip) {
   const phone = normalizePhone(rawPhone);
   const st = cardStatus(db, number);
   if (!st.known || st.kind !== 'physical') throw new HttpError(404, 'card_not_found', 'Это не пластиковая карта ДЕЯ');
@@ -153,7 +153,7 @@ export async function activateStart(db, cfg, sms, number, rawPhone) {
   if (!['free', 'guest'].includes(st.state)) throw new HttpError(409, 'card_' + st.state, 'Карта заблокирована');
   const existing = activeByPhone(db, phone);
   const other = existing && one(db, "SELECT number FROM cards WHERE user_id=? AND status='active' AND kind='physical'", existing.id);
-  await startVerification(db, cfg, sms, { purpose: 'pos_activate', subject: st.card, phone,
+  await startVerification(db, cfg, sms, { purpose: 'pos_activate', subject: st.card, phone, ip,
     text: (code) => `Код ${code} для активации карты ДЕЯ. Сообщая код кассиру, вы принимаете правила программы и даёте согласие на обработку персональных данных: ${cfg.publicUrl}/legal/rules.html` });
   return { sent: true, existingProfile: !!existing, replaces: other ? '****' + other.number.slice(-4) : null };
 }

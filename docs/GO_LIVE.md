@@ -33,14 +33,14 @@
 | Где | Параметр | Тест | Прод |
 |---|---|---|---|
 | VPS | сервер | 188.227.107.150 | **отдельный** VPS в РФ |
-| `.env` | `DOMAIN` | `loyalty.tc-deya.ru` (+ временно `188-227-107-150.sslip.io`) | `loyalty.tc-deya.ru` (A-запись переносится на боевой VPS) |
+| `.env` | `DOMAIN` | `loyalty.deya.ru` (+ временно `188-227-107-150.sslip.io`) | `loyalty.deya.ru` (A-запись переносится на боевой VPS) |
 | `.env` | `ADMIN_TOKEN`, `APP_SECRET` | тестовые | **новые** (`openssl rand -hex 24`) |
 | `.env` | `SMS_HTTP_URL` | — | api_id SMS.ru (новый), после одобрения `&from=DEYA` |
 | `.env` | `DOCS_VERSION`, `DOC_*_URL` | заглушки | ссылки на документы юриста, `DOCS_VERSION=2` |
 | Админка | проценты, лимит оплаты баллами | 5 / 5 | бизнес-решение |
 | Админка | ключ «Гипермаркета» | тестовый | **новый** `pk_…` |
 | Админка | «Пул карт» | `999…001–010` | боевые диапазоны (виртуальные и пластик раздельно, пластик с кодами) |
-| Set10 | `server.url` | `https://loyalty.tc-deya.ru/api/v1/accruals` | тот же |
+| Set10 | `server.url` | `https://loyalty.deya.ru/api/v1/accruals` | тот же |
 | Set10 | `api.key` | тестовый | новый |
 | Set10 | `card.prefix` | `999` | префикс(ы) боевых диапазонов |
 | Set10 | `log.payload`, `log.trace` | да | **нет** |

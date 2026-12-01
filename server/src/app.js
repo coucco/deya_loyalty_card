@@ -52,7 +52,7 @@ export function buildApp(cfg, { log = console, sms } = {}) {
   /* ================= публичное / клиент ================= */
   router.add('POST', '/api/auth/request-code', async ({ body, ip }) => {
     authLimit('a:' + ip);
-    const r = await A.requestOtp(db, cfg, smsSender, body.phone);
+    const r = await A.requestOtp(db, cfg, smsSender, body.phone, ip);
     return { ok: true, resendInSec: r.resendInSec };
   });
   router.add('POST', '/api/auth/verify', ({ body, ip }) => {
@@ -99,13 +99,13 @@ export function buildApp(cfg, { log = console, sms } = {}) {
     return { ok: true };
   });
   /* смена номера телефона: код уходит на НОВЫЙ номер; профиль, баллы и карты не меняются */
-  router.add('POST', '/api/me/phone/request', async ({ req, body }) => {
+  router.add('POST', '/api/me/phone/request', async ({ req, body, ip }) => {
     const u = userAuth(req);
     phoneLimit('ph:' + u.id);
     const phone = normalizePhone(body.phone);
     if (phone === u.phone) throw new HttpError(400, 'same_phone', 'Это ваш текущий номер');
     if (one(db, 'SELECT 1 FROM users WHERE phone=? AND deleted_at IS NULL', phone)) throw new HttpError(409, 'phone_taken', 'Этот номер уже привязан к другому профилю. Обратитесь в поддержку: профили можно объединить');
-    await P.startVerification(db, cfg, smsSender, { purpose: 'phone_change', subject: String(u.id), phone, text: (c) => `Код ${c} для смены номера в программе ДЕЯ` });
+    await P.startVerification(db, cfg, smsSender, { purpose: 'phone_change', subject: String(u.id), phone, ip, text: (c) => `Код ${c} для смены номера в программе ДЕЯ` });
     return { ok: true, resendInSec: cfg.otpResendSec };
   });
   router.add('POST', '/api/me/phone/confirm', ({ req, body }) => {
@@ -187,9 +187,9 @@ export function buildApp(cfg, { log = console, sms } = {}) {
   /* ---- касса: карта, поиск по телефону, активация пластика по СМС (плагин карт Set10) ---- */
   router.add('POST', '/api/v1/pos/card/status', ({ req, body }) => { pointAuth(req); return P.cardStatus(db, body.card?.number ?? body.card); });
   router.add('POST', '/api/v1/pos/card/by-phone', ({ req, body }) => { pointAuth(req); return P.cardByPhone(db, cfg, body.phone); });
-  router.add('POST', '/api/v1/pos/activate/start', async ({ req, body }) => {
+  router.add('POST', '/api/v1/pos/activate/start', async ({ req, body, ip }) => {
     pointAuth(req); phoneLimit('pa:' + String(body.card ?? ''));
-    return P.activateStart(db, cfg, smsSender, String(body.card ?? ''), body.phone);
+    return P.activateStart(db, cfg, smsSender, String(body.card ?? ''), body.phone, ip);   // ip кассы
   });
   router.add('POST', '/api/v1/pos/activate/confirm', ({ req, body, ip }) => {
     const point = pointAuth(req);

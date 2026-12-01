@@ -13,7 +13,7 @@ Set10 → «Интеграция → Внешние процессинги» →
 
 | Настройка | Значение |
 |---|---|
-| `server.url` | `https://loyalty.tc-deya.ru/api/v1/accruals` |
+| `server.url` | `https://loyalty.deya.ru/api/v1/accruals` |
 | `api.key` | ключ `pk_…` (передаст владелец лично) |
 | `card.prefix` | `999` |
 | `card.mode` | `external` |
@@ -34,7 +34,7 @@ Set10 → «Интеграция → Внешние процессинги» →
 9. Механики загружены на кассу, касса перезапущена.
 
 ## 4. Проверка
-* С кассы: `curl -sS https://loyalty.tc-deya.ru/healthz` → `{"ok":true}`. Ошибка `UnknownHostException` - DNS кассы: строка `188.227.107.150 loyalty.tc-deya.ru` в `/etc/hosts`.
+* С кассы: `curl -sS https://loyalty.deya.ru/healthz` → `{"ok":true}`. Ошибка `UnknownHostException` - DNS кассы: строка `188.227.107.150 loyalty.deya.ru` в `/etc/hosts`.
 * Карта в чек: на экране «Баллы ДЕЯ», баланс; в журнале `вызван searchCard (…) → OK`, в чеке `карты=[****NNNN EXTERNAL]`.
 * Товар с ценой 3 + карта: цена 3 применилась; баллов на него нет.
 * Подытог: у позиции с ценой 3/2 в строке «Списание, запрос …» уже есть скидка (`discount` больше 0) - значит, плагин считает после прямых скидок.

@@ -5,7 +5,7 @@ import { createUserWithCard } from './loyalty.js';
 
 const hmac = (cfg, s) => crypto.createHmac('sha256', cfg.secret).update(s).digest('hex');
 
-export async function requestOtp(db, cfg, sms, rawPhone) {
+export async function requestOtp(db, cfg, sms, rawPhone, ip) {
   const phone = normalizePhone(rawPhone);
   const now = Date.now();
   const existing = one(db, 'SELECT * FROM otp WHERE phone=?', phone);
@@ -21,7 +21,7 @@ export async function requestOtp(db, cfg, sms, rawPhone) {
     run(db, 'INSERT INTO otp_log(phone,ts) VALUES(?,?)', phone, now);
     run(db, 'DELETE FROM otp_log WHERE ts<?', now - 86400_000);
   });
-  try { await sms.send(phone, `Код входа в Дея: ${code}`); }
+  try { await sms.send(phone, `Код входа в Дея: ${code}`, { ip }); }
   catch (e) { run(db, 'DELETE FROM otp WHERE phone=?', phone); throw new HttpError(502, 'sms_failed', 'Не удалось отправить код'); }
   return { phone, resendInSec: cfg.otpResendSec };
 }

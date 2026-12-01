@@ -9,8 +9,8 @@ import { code128Codes } from '../../web/barcode.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const NUMBER = process.argv[2] || '999100000000001';
-const SITE = 'loyalty.tc-deya.ru';
-const SUPPORT = 'support@tc-deya.ru';
+const SITE = 'loyalty.deya.ru';
+const SUPPORT = 'support@deya.ru';
 const ADDRESS = 'г. Нальчик, ул. Кирова 320';
 
 // Геометрия: ISO/IEC 7810 ID-1, 85,60 × 53,98 мм; вылет 2 мм; безопасная зона 3 мм от реза
