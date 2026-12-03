@@ -36,6 +36,7 @@ test('регистрация без обязательных согласий о
 });
 
 test('пул пуст: клиент без карты; после загрузки номеров карта выдаётся при открытии приложения', async () => {
+  await admin('PUT', '/api/admin/settings', { auto_virtual: false });   // поведение без автовыдачи
   const r = await register('+79000000002');
   const m0 = await me(r.json.token);
   assert.equal(m0.card, null); assert.equal(m0.qr, null);
@@ -50,6 +51,7 @@ test('пул пуст: клиент без карты; после загрузк
   const pool = await admin('GET', '/api/admin/cards/pool');
   assert.equal(pool.json.pool.find((p) => p.kind === 'virtual' && p.status === 'free').n, 9);
   await admin('POST', '/api/admin/cards/import', { kind: 'virtual', range: { from: '7770000000012', to: '7770000000099' } });   // запас для остальных тестов
+  await admin('PUT', '/api/admin/settings', { auto_virtual: true });
 });
 
 test('карта из пула, ещё не выданная клиенту, на кассе не принимается (422)', async () => {

@@ -20,8 +20,13 @@ const DEFAULT_SETTINGS = {
   // Номера цен товара, на которые баллы НЕ начисляются и НЕ списываются (акционная «цена 3»). Пусто — выключено.
   // Позиция «по такой цене», если у товара есть эта цена (ниже обычной) и Set10 её применил: итог позиции не выше суммы по этой цене.
   no_points_prices: '3',
+  // Виртуальные карты: когда загруженные свободные номера кончились, выдавать следующий номер по порядку в этом диапазоне.
+  // Для режима external номера в Set10 заводить не нужно; для запасного internal весь диапазон должен быть заведён в Set10.
+  auto_virtual: '1',
+  virtual_range_from: '999000000000001',
+  virtual_range_to: '999099999999999',
 };
-const BOOL_SETTINGS = ['accrue_on_discounted', 'redeem_on_discounted'];
+const BOOL_SETTINGS = ['accrue_on_discounted', 'redeem_on_discounted', 'auto_virtual'];
 
 const numList = (v) => String(v ?? '').split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x)).map(Number);
 
@@ -31,7 +36,8 @@ export function getSettings(db) {
   return { rubPerPoint: Number(s.rub_per_point), rounding: s.rounding, currency: s.currency,
     accrueOnDiscounted: s.accrue_on_discounted === '1', redeemOnDiscounted: s.redeem_on_discounted === '1',
     price3ActionIds: s.price3_action_ids.split(',').map((x) => x.trim()).filter(Boolean),
-    price3Numbers: numList(s.price3_number), noPointsPrices: numList(s.no_points_prices) };
+    price3Numbers: numList(s.price3_number), noPointsPrices: numList(s.no_points_prices),
+    autoVirtual: s.auto_virtual === '1', virtualFrom: s.virtual_range_from, virtualTo: s.virtual_range_to };
 }
 export function setSetting(db, key, value) {
   if (!(key in DEFAULT_SETTINGS)) throw new HttpError(400, 'bad_setting', 'Неизвестная настройка');
@@ -39,6 +45,7 @@ export function setSetting(db, key, value) {
   if (key === 'rounding' && !['half_up', 'floor'].includes(value)) throw new HttpError(400, 'bad_value', 'half_up | floor');
   if (BOOL_SETTINGS.includes(key)) value = value === true || value === '1' || value === 1 ? '1' : '0';
   if ((key === 'price3_number' || key === 'no_points_prices') && !/^\s*(\d{1,2}\s*(,\s*\d{1,2}\s*)*)?$/.test(String(value))) throw new HttpError(400, 'bad_value', 'Номера цен: числа через запятую или пусто');
+  if ((key === 'virtual_range_from' || key === 'virtual_range_to') && !/^\d{6,19}$/.test(String(value))) throw new HttpError(400, 'bad_value', 'Номер карты: 6-19 цифр');
   if (key === 'price3_action_ids' && String(value).length > 2000) throw new HttpError(400, 'bad_value', 'Слишком длинный список');
   run(db, 'INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(value));
 }
@@ -84,9 +91,14 @@ export function issueCard(db, cfg, userId) {
     const t = nowIso();
     if (cfg.cardIssueMode === 'pool') {
       const free = one(db, "SELECT number FROM cards WHERE status='free' AND kind='virtual' ORDER BY rowid LIMIT 1");
-      if (!free) return null;
-      run(db, "UPDATE cards SET user_id=?, status='active', bound_at=? WHERE number=? AND status='free'", userId, t, free.number);
-      return free.number;
+      if (free) {
+        run(db, "UPDATE cards SET user_id=?, status='active', bound_at=? WHERE number=? AND status='free'", userId, t, free.number);
+        return free.number;
+      }
+      const num = nextVirtualNumber(db, getSettings(db));      // загруженные кончились: следующий номер диапазона
+      if (!num) return null;
+      run(db, "INSERT INTO cards(number,user_id,status,kind,created_at,bound_at) VALUES(?,?,'active','virtual',?,?)", num, userId, t, t);
+      return num;
     }
     for (let i = 0; i < 20; i++) {
       const num = generateCardNumber(cfg.cardPrefix, cfg.cardLength);
@@ -97,6 +109,23 @@ export function issueCard(db, cfg, userId) {
     }
     throw new Error('не удалось выдать номер карты');
   });
+}
+
+/**
+ * Следующий свободный номер виртуальной карты по порядку в диапазоне из настроек (после самого большого выданного/загруженного
+ * виртуального номера диапазона; номера, уже занятые любой картой, пропускаются). null - автовыдача выключена или диапазон исчерпан.
+ */
+export function nextVirtualNumber(db, settings) {
+  if (!settings.autoVirtual) return null;
+  const from = BigInt(settings.virtualFrom), to = BigInt(settings.virtualTo), len = settings.virtualFrom.length;
+  if (from > to || settings.virtualTo.length !== len) return null;
+  const max = one(db, "SELECT MAX(number) m FROM cards WHERE kind='virtual' AND length(number)=? AND number BETWEEN ? AND ?", len, settings.virtualFrom, settings.virtualTo).m;
+  let n = max ? BigInt(max) + 1n : from;
+  for (let i = 0; i < 1000 && n <= to; i++, n++) {
+    const num = n.toString().padStart(len, '0');
+    if (!one(db, 'SELECT 1 FROM cards WHERE number=?', num)) return num;
+  }
+  return null;
 }
 
 /** Виртуальная карта клиента; если её нет (пул был пуст при регистрации) — пробует выдать сейчас. */
@@ -184,6 +213,12 @@ export function releaseCardsOnDelete(db, userId) {
 
 export function poolStats(db) {
   return all(db, "SELECT kind, status, COUNT(*) n FROM cards GROUP BY kind, status ORDER BY kind, status");
+}
+/** Автовыдача виртуальных карт: включена ли, диапазон, следующий номер и сколько номеров диапазона ещё не выдано. */
+export function autoVirtualInfo(db) {
+  const st = getSettings(db);
+  const next = st.autoVirtual ? nextVirtualNumber(db, st) : null;
+  return { auto: st.autoVirtual, from: st.virtualFrom, to: st.virtualTo, next, left: next ? String(BigInt(st.virtualTo) - BigInt(next) + 1n) : '0' };
 }
 
 export function findCard(db, number) {

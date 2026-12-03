@@ -291,7 +291,7 @@ export function buildApp(cfg, { log = console, sms } = {}) {
     return { raw: Buffer.from('﻿' + csv, 'utf8'), headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="cards.csv"' } };
   });
   /* пул карт: номера, заранее заведённые в Set10 (виртуальные — для QR, пластиковые — печатаются) */
-  router.add('GET', '/api/admin/cards/pool', ({ req }) => { adminAuth(req); return { pool: L.poolStats(db), mode: cfg.cardIssueMode }; });
+  router.add('GET', '/api/admin/cards/pool', ({ req }) => { adminAuth(req); return { pool: L.poolStats(db), mode: cfg.cardIssueMode, autoVirtual: L.autoVirtualInfo(db) }; });
   router.add('POST', '/api/admin/cards/import', ({ req, body }) => {
     adminAuth(req);
     // {kind, range:{from,to}} или {kind, text:"номер[;код]\n..."} или {kind, items:[{number, code}]}

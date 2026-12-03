@@ -56,6 +56,22 @@ async function clientCard(id, box) {
 
 const POOL_NAMES = { virtual: 'виртуальные (QR)', physical: 'пластиковые' };
 const STATUS_NAMES = { free: 'свободны', active: 'выданы', closed: 'закрыты', blocked: 'заблокированы' };
+/** Автовыдача виртуальных карт: статус, диапазон, вкл/выкл. */
+function autoBox(pool, free) {
+  if (pool.mode !== 'pool') return '';
+  const a = pool.autoVirtual || {};
+  const on = h('input', { type: 'checkbox' }); on.checked = !!a.auto;
+  const from = h('input', { type: 'text', value: a.from || '', style: 'width:160px' }), to = h('input', { type: 'text', value: a.to || '', style: 'width:160px' });
+  const status = a.auto
+    ? (a.next ? h('div', null, `Автовыдача: следующий номер ${a.next}, осталось в диапазоне ${fmt(Number(a.left))}.`)
+      : h('div', { class: 'err' }, 'Диапазон виртуальных карт исчерпан: расширьте его, иначе новые клиенты останутся без карты.'))
+    : (free < 20 ? h('div', { class: 'err' }, `Свободных виртуальных карт: ${free}. Загрузите новые номера или включите автовыдачу.`) : '');
+  return h('div', { style: 'margin:8px 0' }, status,
+    h('p', null, h('label', null, on, ' выдавать виртуальные карты автоматически по порядку в диапазоне '), from, ' - ', to, ' ',
+      h('button', { class: 'sbtn', onclick: async () => { try { await call('PUT', '/api/admin/settings', { auto_virtual: on.checked, virtual_range_from: from.value.trim(), virtual_range_to: to.value.trim() }); load(); } catch (e) { alert(e.message); } } }, 'Сохранить')),
+    h('p', { style: 'color:var(--muted);font-size:13px' }, 'Сначала выдаются загруженные свободные номера, потом следующие по порядку. Режим external: в Set10 номера заводить не нужно; для запасного internal весь диапазон должен быть заведён в Set10. Диапазон не должен пересекаться с пластиковым (9991...).'));
+}
+
 function poolSection(pool) {
   const kind = h('select', null, h('option', { value: 'virtual' }, 'виртуальные (для QR в приложении)'), h('option', { value: 'physical' }, 'пластиковые'));
   const text = h('textarea', { rows: 4, placeholder: 'По одному номеру в строке', style: 'width:100%;max-width:520px' });
@@ -75,7 +91,7 @@ function poolSection(pool) {
   const free = pool.pool.find((p) => p.kind === 'virtual' && p.status === 'free')?.n || 0;
   return h('section', null, h('h3', null, 'Пул карт Set10'),
     h('p', { style: 'color:var(--muted);font-size:13px' }, `Режим выдачи: ${pool.mode === 'pool' ? 'из пула (номера должны быть заведены в Set10 как карты нужного типа)' : 'генерация номеров (только для пробы без Set10)'}.`),
-    pool.mode === 'pool' && free < 20 ? h('div', { class: 'err' }, `Свободных виртуальных карт: ${free}. Загрузите новые номера, иначе новые клиенты останутся без карты.`) : '',
+    autoBox(pool, free),
     h('table', null, h('tr', null, ['Тип', 'Статус', 'Карт'].map((x) => h('th', null, x))),
       pool.pool.map((p) => h('tr', null, h('td', null, POOL_NAMES[p.kind] || p.kind), h('td', null, STATUS_NAMES[p.status] || p.status), h('td', null, fmt(p.n))))),
     h('p', { style: 'margin-top:10px' }, kind), h('p', null, text), h('p', null, h('button', { class: 'sbtn o', onclick: () => send({ text: text.value }) }, 'Загрузить список')),
